@@ -26,7 +26,7 @@ class Review { @ApiProperty({enum:['ACKNOWLEDGED','FOLLOW_UP_REQUIRED']}) @IsIn(
  @Post('login') @HttpCode(200) async login(@Body() b:Login,@Req() req:any,@Res({passthrough:true}) res:any){const t=await this.identity.login(b.email,b.password,req.ip??'local');res.setHeader('Set-Cookie',sessionCookie(t));return {ok:true};}
  @Get('me') me(@Req() req:any){return this.identity.me(req);}
  @Post('logout') @HttpCode(200) async logout(@Req() req:any,@Res({passthrough:true}) res:any){await this.identity.logout(req);res.setHeader('Set-Cookie',sessionCookie('',0));return {ok:true};}
- @Post('accept-invitation') accept(@Body() b:Accept){return this.identity.accept(b.code,b.name,b.password);}
+ @Post('accept-invitation') accept(@Body() b:Accept,@Req() req:any){return this.identity.accept(b.code,b.name,b.password,req.ip??'local');}
 }
 @ApiTags('Clinic workspace') @ApiCookieAuth('cc_session') @ApiHeader({name:'X-Organization-Id',required:true}) @UseGuards(TenantGuard) @Controller('api/v1')
 class ClinicController {
