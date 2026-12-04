@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: clearcheck
+      POSTGRES_PASSWORD: clearcheck
+      POSTGRES_DB: clearcheck
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clearcheck -d clearcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://clearcheck_api:local_api_only@db:5432/clearcheck
+      STEDI_MODE: ${STEDI_MODE:-mock}
+      PORT: 3000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      db: {condition: service_healthy}
+  worker:
+    build: .
+    command: ["node", "dist/worker-main.js"]
+    environment:
+      DATABASE_URL: postgres://clearcheck_worker:local_worker_only@db:5432/clearcheck
+      STEDI_MODE: ${STEDI_MODE:-mock}
+      STEDI_TEST_API_KEY: ${STEDI_TEST_API_KEY:-}
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  pgdata:

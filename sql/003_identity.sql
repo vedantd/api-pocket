@@ -1,0 +1,28 @@
+BEGIN;
+CREATE TABLE users(id uuid PRIMARY KEY, email text UNIQUE NOT NULL CHECK(email=lower(email)), display_name text NOT NULL, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TYPE membership_role AS ENUM ('OWNER','ADMIN','STAFF','VIEWER');
+CREATE TABLE memberships(organization_id uuid REFERENCES organizations(id),user_id uuid REFERENCES users(id),role membership_role NOT NULL, PRIMARY KEY(organization_id,user_id));
+CREATE TABLE sessions(token_hash text PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL);
+CREATE INDEX sessions_expiry ON sessions(expires_at);
+CREATE TABLE login_limits(identity_hash text PRIMARY KEY,attempts integer NOT NULL, window_start timestamptz NOT NULL);
+CREATE TABLE invitations(token_hash text PRIMARY KEY,organization_id uuid NOT NULL REFERENCES organizations(id),email text NOT NULL,role membership_role NOT NULL CHECK(role IN ('ADMIN','STAFF','VIEWER')),created_by uuid NOT NULL REFERENCES users(id),expires_at timestamptz NOT NULL,accepted_at timestamptz);
+ALTER TABLE verifications ADD COLUMN requested_by uuid REFERENCES users(id);
+ALTER TABLE audit_events ADD COLUMN actor_id uuid REFERENCES users(id);
+CREATE TABLE workspace_events(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, organization_id uuid NOT NULL REFERENCES organizations(id), actor_id uuid REFERENCES users(id), event text NOT NULL, target_id uuid, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX workspace_events_org ON workspace_events(organization_id,id DESC);
+CREATE INDEX appointments_date ON appointments(organization_id,starts_at);
+CREATE INDEX policies_patient ON policies(organization_id,patient_id);
+CREATE ROLE clearcheck_api LOGIN PASSWORD 'local_api_only';
+CREATE ROLE clearcheck_worker LOGIN PASSWORD 'local_worker_only' BYPASSRLS;
+GRANT USAGE ON SCHEMA public TO clearcheck_api,clearcheck_worker;
+GRANT SELECT ON organizations TO clearcheck_api;
+GRANT SELECT,INSERT,UPDATE,DELETE ON users,memberships,sessions,login_limits,invitations TO clearcheck_api;
+GRANT SELECT,INSERT ON patients,policies,appointments,verifications,audit_events,workspace_events TO clearcheck_api;
+GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO clearcheck_api,clearcheck_worker;
+GRANT SELECT,UPDATE ON verifications TO clearcheck_worker;
+GRANT SELECT,INSERT ON audit_events TO clearcheck_worker;
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['patients','policies','appointments','verifications','audit_events','workspace_events'] LOOP
+ EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
+ EXECUTE format('CREATE POLICY tenant_isolation ON %I TO clearcheck_api USING (organization_id = nullif(current_setting(''app.organization_id'',true),'''')::uuid) WITH CHECK (organization_id = nullif(current_setting(''app.organization_id'',true),'''')::uuid)',t);
+END LOOP; END $$;
+COMMIT;
