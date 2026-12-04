@@ -18,6 +18,13 @@ jobs:
           done
           exit 1
       - run: npm run test:e2e
+      - name: Stop background worker for deterministic database fault tests
+        run: docker compose stop worker
+      - name: Verify database isolation and worker recovery
+        env:
+          TEST_API_DATABASE_URL: postgres://clearcheck_api:local_api_only@127.0.0.1:5432/clearcheck
+          TEST_WORKER_DATABASE_URL: postgres://clearcheck_worker:local_worker_only@127.0.0.1:5432/clearcheck
+        run: npm run test:db
       - if: always()
         run: docker compose logs --no-color
       - if: always()

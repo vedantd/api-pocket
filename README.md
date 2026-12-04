@@ -115,7 +115,24 @@ docker compose up -d --scale worker=2
 
 Unit suite covers normalization, uncertain vs retryable errors and benefit scope. E2E checks authentication, unauthorized tenant selection, read-only access, CSRF, patient and appointment creation, simultaneous idempotency keys, cross-tenant object IDs, retry completion, manual review and session revocation. It creates synthetic test rows. Use a fresh database if rerunning a clean demo (`docker compose down -v` permanently deletes local demo data; only do this when intended).
 
-**Authoring validation:** TypeScript files were transpiled using the available compiler, frontend JS and test scripts passed syntax checks, and five provider unit tests passed. Full dependency installation was blocked by npm registry access, and Docker/Postgres were unavailable here. Consequently the full TypeScript typecheck, migrations, browser integration, E2E suite and Stedi network request are unverified. Run these before presenting. There is no generated package lock yet; generate and commit it before switching Docker/CI to `npm ci`.
+### Database fault tests
+
+The CI workflow stops the background worker after HTTP integration tests and runs the database fault suite against a disposable local PostgreSQL instance using the actual restricted API and worker roles. It checks fail-closed RLS, connection reuse after rollback, cross-tenant writes and references, the partial unique index, concurrent job claims, and stale-worker completion after lease recovery. Run only in a fresh synthetic mock-mode environment with an empty in-flight queue:
+
+```bash
+npm test
+docker compose stop worker
+TEST_API_DATABASE_URL=postgres://clearcheck_api:local_api_only@127.0.0.1:5432/clearcheck \
+TEST_WORKER_DATABASE_URL=postgres://clearcheck_worker:local_worker_only@127.0.0.1:5432/clearcheck \
+npm run test:db
+docker compose start worker
+```
+
+The fault suite deliberately mutates synthetic verification state; do not run it against a shared or production database.
+
+**Initial CI validation:** The first feature commit passed the full NestJS build, Docker/PostgreSQL startup and HTTP integration tests in GitHub Actions. Live Stedi and browser smoke tests remain outstanding.
+
+**Authoring validation:** TypeScript files were transpiled using the available compiler, frontend JS and test scripts passed syntax checks, and five provider unit tests passed. Full dependency installation was blocked by npm registry access, and Docker/Postgres were unavailable here. These checks were initially unverified locally; see CI validation above for the subsequently verified build and integration checks. There is no generated package lock yet; generate and commit it before switching Docker/CI to `npm ci`.
 
 ## Production boundaries and deliberate scope
 
